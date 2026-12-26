@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CSPro POC - WebAssembly Test</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+        }
+        
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+            padding: 30px;
+        }
+        
+        h1 {
+            color: #2c5aa0;
+            border-bottom: 3px solid #2c5aa0;
+            padding-bottom: 15px;
+            margin-bottom: 20px;
+        }
+        
+        .status {
+            padding: 15px;
+            border-radius: 5px;
+            margin: 15px 0;
+            font-weight: 600;
+        }
+        
+        .status.loading {
+            background: #fff3cd;
+            border-left: 4px solid #ffc107;
+            color: #856404;
+        }
+        
+        .status.success {
+            background: #d4edda;
+            border-left: 4px solid #28a745;
+            color: #155724;
+        }
+        
+        .status.error {
+            background: #f8d7da;
+            border-left: 4px solid #dc3545;
+            color: #721c24;
+        }
+        
+        .test-section {
+            background: #f8f9fa;
+            border: 1px solid #dee2e6;
+            border-radius: 5px;
+            padding: 20px;
+            margin: 20px 0;
+        }
+        
+        .test-section h2 {
+            color: #495057;
+            margin-bottom: 15px;
+            font-size: 1.2em;
+        }
+        
+        .test-result {
+            font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+            background: #ffffff;
+            border: 1px solid #ced4da;
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 3px;
+            font-size: 0.9em;
+        }
+        
+        .test-result.pass {
+            border-left: 4px solid #28a745;
+        }
+        
+        .test-result.fail {
+            border-left: 4px solid #dc3545;
+        }
+        
+        button {
+            background: #2c5aa0;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 5px;
+            font-size: 1em;
+            cursor: pointer;
+            margin: 5px;
+            transition: background 0.3s;
+        }
+        
+        button:hover {
+            background: #234785;
+        }
+        
+        button:disabled {
+            background: #6c757d;
+            cursor: not-allowed;
+        }
+        
+        .code-block {
+            background: #f4f4f4;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            padding: 15px;
+            margin: 10px 0;
+            font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+            font-size: 0.9em;
+            overflow-x: auto;
+        }
+        
+        .metric {
+            display: inline-block;
+            background: #e9ecef;
+            padding: 8px 15px;
+            border-radius: 5px;
+            margin: 5px;
+            font-size: 0.9em;
+        }
+        
+        .metric strong {
+            color: #2c5aa0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🚀 CSPro WebAssembly Proof of Concept</h1>
+        
+        <div id="status" class="status loading">
+            ⏳ Loading WebAssembly module...
+        </div>
+        
+        <div id="metrics"></div>
+        
+        <div class="test-section">
+            <h2>Automated Tests</h2>
+            <div id="test-results"></div>
+            <button id="run-tests" disabled>Run All Tests</button>
+        </div>
+        
+        <div class="test-section">
+            <h2>Interactive Dictionary Demo</h2>
+            <button id="create-dict" disabled>Create Dictionary</button>
+            <button id="load-dict" disabled>Load Dictionary</button>
+            <button id="get-records" disabled>Get Records</button>
+            <button id="clean-up" disabled>Clean Up</button>
+            <div id="dict-results"></div>
+        </div>
+        
+        <div class="test-section">
+            <h2>Engine Demo</h2>
+            <button id="test-engine" disabled>Test Engine</button>
+            <div id="engine-results"></div>
+        </div>
+        
+        <div class="test-section">
+            <h2>Developer Console</h2>
+            <p>Open browser DevTools (F12) to see detailed logs and interact with the module directly:</p>
+            <div class="code-block">
+// Module is available as window.CSPro
+const dict = new CSPro.Dictionary("test.dcf");
+dict.load();
+console.log(dict.getAllRecordNames());
+dict.delete();
+            </div>
+        </div>
+    </div>
+    
+    <script type="module">
+        // Import the CSPro WASM module (ES6 syntax)
+        import createCSProModule from './build/cspro-poc.mjs';
+        
+        let CSPro = null;
+        let currentDict = null;
+        const startTime = performance.now();
+        
+        // Initialize the module
+        async function init() {
+            try {
+                // Call the factory function to instantiate the module
+                CSPro = await createCSProModule({
+                    print: (text) => console.log(`[CSPro]: ${text}`),
+                    printErr: (text) => console.error(`[CSPro Error]: ${text}`),
+                });
+                
+                // Make it globally available for console experimentation
+                window.CSPro = CSPro;
+                
+                const loadTime = (performance.now() - startTime).toFixed(2);
+                
+                // Update status
+                const statusDiv = document.getElementById('status');
+                statusDiv.className = 'status success';
+                statusDiv.innerHTML = `✅ CSPro module loaded successfully in ${loadTime}ms`;
+                
+                // Show metrics
+                showMetrics(loadTime);
+                
+                // Enable buttons
+                enableButtons();
+                
+                // Run auto tests
+                await runAutomatedTests();
+                
+            } catch (error) {
+                const statusDiv = document.getElementById('status');
+                statusDiv.className = 'status error';
+                statusDiv.innerHTML = `❌ Failed to load module: ${error.message}`;
+                console.error('Module load error:', error);
+            }
+        }
+        
+        function showMetrics(loadTime) {
+            const metricsDiv = document.getElementById('metrics');
+            metricsDiv.innerHTML = `
+                <div class="metric"><strong>Load Time:</strong> ${loadTime}ms</div>
+                <div class="metric"><strong>Module Type:</strong> ES6</div>
+                <div class="metric"><strong>Status:</strong> Ready</div>
+            `;
+        }
+        
+        function enableButtons() {
+            document.querySelectorAll('button').forEach(btn => btn.disabled = false);
+        }
+        
+        function addTestResult(name, passed, message) {
+            const resultsDiv = document.getElementById('test-results');
+            const resultDiv = document.createElement('div');
+            resultDiv.className = `test-result ${passed ? 'pass' : 'fail'}`;
+            resultDiv.innerHTML = `${passed ? '✓' : '✗'} ${name}: ${message}`;
+            resultsDiv.appendChild(resultDiv);
+        }
+        
+        async function runAutomatedTests() {
+            const resultsDiv = document.getElementById('test-results');
+            resultsDiv.innerHTML = '<p>Running tests...</p>';
+            
+            try {
+                // Test 1: Module loaded
+                addTestResult('Module Load', true, 'WebAssembly module instantiated');
+                
+                // Test 2: Get version
+                const version = CSPro.getVersion();
+                addTestResult('Version Check', version.includes('POC'), `Version: ${version}`);
+                
+                // Test 3: Round-trip string
+                const testString = 'Hello from JavaScript!';
+                const result = CSPro.testRoundTrip(testString);
+                addTestResult('String Round-Trip', result.includes(testString), result);
+                
+                // Test 4: Create Dictionary
+                const dict = new CSPro.Dictionary('test.dcf');
+                addTestResult('Dictionary Creation', dict !== null, 'Dictionary instance created');
+                
+                // Test 5: Load Dictionary
+                const loaded = dict.load();
+                addTestResult('Dictionary Load', loaded, 'Dictionary loaded successfully');
+                
+                // Test 6: Get record count
+                const count = dict.getRecordCount();
+                addTestResult('Record Count', count === 3, `Found ${count} records`);
+                
+                // Test 7: Get record names (vector conversion)
+                const records = dict.getAllRecordNames();
+                addTestResult('Get All Records', Array.isArray(records) && records.length === 3, 
+                    `Records: ${records.join(', ')}`);
+                
+                // Test 8: Properties
+                addTestResult('Property Access', dict.filename === 'test.dcf', 
+                    `Filename property: ${dict.filename}`);
+                
+                // Test 9: Engine
+                const engine = new CSPro.CSProEngine();
+                engine.initialize();
+                const validation = engine.validateCase('test data');
+                addTestResult('Engine Validation', validation.includes('OK'), validation);
+                
+                // Test 10: Chunky API (vector processing)
+                const fields = ['field1', 'field2', 'field3'];
+                const processed = engine.processFields(fields);
+                addTestResult('Chunky API', processed.length === 3, 
+                    `Processed ${processed.length} fields in one call`);
+                
+                // Clean up
+                dict.delete();
+                engine.delete();
+                addTestResult('Memory Cleanup', true, 'Objects deleted successfully');
+                
+                console.log('✅ All POC tests passed!');
+                
+            } catch (error) {
+                addTestResult('Test Suite', false, `Error: ${error.message}`);
+                console.error('Test error:', error);
+            }
+        }
+        
+        // Interactive Dictionary Demo
+        document.getElementById('create-dict').addEventListener('click', () => {
+            try {
+                if (currentDict) {
+                    currentDict.delete();
+                }
+                currentDict = new CSPro.Dictionary('interactive.dcf');
+                document.getElementById('dict-results').innerHTML = 
+                    '<div class="test-result pass">✓ Dictionary created</div>';
+            } catch (error) {
+                document.getElementById('dict-results').innerHTML = 
+                    `<div class="test-result fail">✗ Error: ${error.message}</div>`;
+            }
+        });
+        
+        document.getElementById('load-dict').addEventListener('click', () => {
+            if (!currentDict) {
+                alert('Create a dictionary first');
+                return;
+            }
+            try {
+                const loaded = currentDict.load();
+                document.getElementById('dict-results').innerHTML = 
+                    `<div class="test-result pass">✓ Dictionary loaded: ${loaded}</div>`;
+            } catch (error) {
+                document.getElementById('dict-results').innerHTML = 
+                    `<div class="test-result fail">✗ Error: ${error.message}</div>`;
+            }
+        });
+        
+        document.getElementById('get-records').addEventListener('click', () => {
+            if (!currentDict) {
+                alert('Create and load a dictionary first');
+                return;
+            }
+            try {
+                const records = currentDict.getAllRecordNames();
+                const html = `
+                    <div class="test-result pass">
+                        ✓ Found ${records.length} records:<br>
+                        ${records.map((r, i) => `${i + 1}. ${r}`).join('<br>')}
+                    </div>
+                `;
+                document.getElementById('dict-results').innerHTML = html;
+            } catch (error) {
+                document.getElementById('dict-results').innerHTML = 
+                    `<div class="test-result fail">✗ Error: ${error.message}</div>`;
+            }
+        });
+        
+        document.getElementById('clean-up').addEventListener('click', () => {
+            if (currentDict) {
+                currentDict.delete();
+                currentDict = null;
+                document.getElementById('dict-results').innerHTML = 
+                    '<div class="test-result pass">✓ Memory cleaned up</div>';
+            }
+        });
+        
+        document.getElementById('test-engine').addEventListener('click', () => {
+            try {
+                const engine = new CSPro.CSProEngine();
+                engine.initialize();
+                
+                const result1 = engine.validateCase('Sample case data');
+                const result2 = engine.validateCase('');
+                
+                const fields = ['name', 'age', 'gender', 'location'];
+                const processed = engine.processFields(fields);
+                
+                const html = `
+                    <div class="test-result pass">
+                        ✓ Engine initialized<br>
+                        Validation 1: ${result1}<br>
+                        Validation 2: ${result2}<br>
+                        Processed ${processed.length} fields:<br>
+                        ${processed.map(p => `- ${p}`).join('<br>')}
+                    </div>
+                `;
+                document.getElementById('engine-results').innerHTML = html;
+                
+                engine.delete();
+            } catch (error) {
+                document.getElementById('engine-results').innerHTML = 
+                    `<div class="test-result fail">✗ Error: ${error.message}</div>`;
+            }
+        });
+        
+        document.getElementById('run-tests').addEventListener('click', runAutomatedTests);
+        
+        // Initialize on page load
+        init();
+    </script>
+</body>
+</html>

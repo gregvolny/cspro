@@ -107,4 +107,7 @@ target_link_libraries(${PROJECT_NAME}
     zZipO
 )
 
+-s MODULARIZE=1 
+-s EXPORT_ES6=1 
+-s ENVIRONMENT='web'
 set_property(TARGET ${PROJECT_NAME} PROPERTY CXX_STANDARD 17)
